@@ -159,6 +159,22 @@ libraries keeps the whole tool dependency-free. Archive timestamps
 are pinned to the ZIP epoch (1980-01-01) so a reproduced run is
 byte-for-byte identical, not just trait-for-trait.
 
+## For agents
+
+This repo ships a skill: [`SKILL.md`](SKILL.md) teaches an AI agent to
+run the machine for its user — the layer model, the pre-run interview,
+verification, and guardrails. Two operating modes:
+
+- **Drive the page** (supervised): open the Pages site, load a recipe,
+  generate, click the batch zips down.
+- **Headless twin** (full automation): `examples/headless/run.mjs` uses
+  this repo's own `machine.js` for selections, metadata, and zips, with
+  a small PIL compositor — output identical in shape to the page's.
+
+```bash
+node examples/headless/run.mjs <recipe.json> <layersDir> <outDir> <total> [seed] [offset]
+```
+
 ## The example
 
 `example/` is a complete toy collection — gradient skies, geometric
