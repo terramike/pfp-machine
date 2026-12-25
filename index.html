@@ -31,14 +31,15 @@
   button { background: var(--gold); color: #171106; border: 0; border-radius: 9px;
     padding: 11px 22px; font-size: 1rem; font-weight: 600; cursor: pointer; }
   button.secondary { background: var(--panel2); color: var(--text); border: 1px solid var(--line); }
+  button.small { padding: 6px 12px; font-size: .88rem; }
   button:disabled { opacity: .45; cursor: not-allowed; }
   .hint { color: var(--muted); font-size: .9rem; }
   ul.problems { margin: 8px 0; padding-left: 20px; }
   ul.problems li { color: var(--red); margin: 3px 0; }
   .ok { color: var(--green); }
   .warn { color: var(--gold); }
-  #summary { color: var(--muted); }
-  #summary b { color: var(--text); }
+  #summary, #bSummary { color: var(--muted); }
+  #summary b, #bSummary b { color: var(--text); }
   #grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin-top: 14px; }
   #grid figure { margin: 0; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
   #grid img { display: block; width: 100%; height: auto; image-rendering: auto; }
@@ -46,6 +47,35 @@
   #grid figcaption b { color: var(--text); display: block; font-size: .85rem; }
   footer { color: var(--muted); font-size: .88rem; margin-top: 30px; }
   code { background: var(--panel2); padding: 1px 6px; border-radius: 5px; }
+  /* tabs */
+  .tabs { display: flex; gap: 8px; margin-bottom: 18px; }
+  .tabs button { background: var(--panel2); color: var(--muted); border: 1px solid var(--line); }
+  .tabs button.active { background: var(--gold); color: #171106; border-color: var(--gold); }
+  /* layer builder */
+  .layer { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px;
+    padding: 14px 16px; margin: 12px 0; }
+  .layer-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .layer-head input.lname { flex: 1 1 180px; width: auto; font-weight: 600; }
+  .pos { font-size: .75rem; letter-spacing: .06em; color: var(--gold);
+    border: 1px solid var(--gold); border-radius: 20px; padding: 2px 10px; white-space: nowrap; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+  .chip { display: inline-flex; align-items: center; gap: 7px; background: var(--panel);
+    border: 1px solid var(--line); border-radius: 20px; padding: 4px 6px 4px 12px; font-size: .88rem; }
+  .chip button { padding: 1px 8px; font-size: .8rem; border-radius: 20px; }
+  .chip .dim { color: var(--muted); font-size: .78rem; }
+  .layer .addfiles { display: flex; gap: 14px; flex-wrap: wrap; }
+  .layer .addfiles label { flex: 1 1 220px; margin: 4px 0; }
+  details.weights { margin-top: 10px; }
+  details.weights summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
+  details.weights .wrow { display: flex; align-items: center; gap: 10px; margin: 6px 0; }
+  details.weights .wrow span { flex: 1; font-size: .9rem; }
+  details.weights .wrow input { width: 90px; }
+  .checkline { display: flex; gap: 8px; align-items: center; margin: 8px 0; font-size: .92rem; }
+  /* downloads */
+  #downloads .batch { display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 9px 0; border-top: 1px solid var(--line); }
+  #downloads .batch:first-of-type { border-top: 0; }
+  #downloads .batch span { color: var(--muted); font-size: .9rem; }
 </style>
 </head>
 <body>
@@ -53,35 +83,74 @@
   <h1>PFP <span class="accent">Machine</span></h1>
   <p class="lede">Stack picture layers — backgrounds, bodies, extras — into one-of-one
   profile pictures, each with its own metadata file, ready for a mint.
+  Build the layers right here, or load a recipe you saved earlier.
   Everything runs in your browser. Your files never leave your computer,
   and this page works offline.</p>
 
-  <section>
-    <h2>1 · Your layer list (JSON)</h2>
-    <p class="hint">A small file that names your layers, the trait pictures in each
-    layer, and how rare each trait is. The format is written up in the README.</p>
-    <label class="file"><input type="file" id="jsonFile" accept=".json,application/json"></label>
-    <p class="hint">No files handy? <button type="button" class="secondary" id="loadExample">Load the built-in example</button>
-    <span id="exampleNote"></span></p>
-    <p id="summary" aria-live="polite"></p>
-  </section>
+  <div class="tabs" role="tablist">
+    <button type="button" id="tabBuild" class="active">Build layers</button>
+    <button type="button" id="tabLoad">Load recipe</button>
+  </div>
 
-  <section>
-    <h2>2 · Your layer pictures (PNG)</h2>
-    <p class="hint">Pick every PNG your layer list points at. Selecting a whole folder
-    works too — folder names help the machine match pictures to the list.</p>
-    <label class="file"><span class="hint">Pick files:</span>
-      <input type="file" id="pngFiles" accept=".png,image/png" multiple></label>
-    <label class="file"><span class="hint">…or pick a folder:</span>
-      <input type="file" id="pngFolder" webkitdirectory></label>
-    <div id="problems" aria-live="polite"></div>
-  </section>
+  <!-- ======================= BUILD ======================= -->
+  <div id="panelBuild">
+    <section>
+      <h2>1 · Name the collection</h2>
+      <div class="row">
+        <label class="field"><span>Collection name</span>
+          <input type="text" id="bName" placeholder="e.g. XRPixel Jets"></label>
+        <label class="field"><span>Description (optional — copied into every metadata file)</span>
+          <input type="text" id="bDesc" placeholder="optional"></label>
+      </div>
+      <p class="hint" id="canvasLine">Canvas: not set yet — the first picture you add sets the size,
+      and every other picture must match it.</p>
+    </section>
 
+    <section>
+      <h2>2 · Stack the layers</h2>
+      <p class="hint"><b>Top of this list = front of the image.</b> Add the background first —
+      it sits at the back — then each new layer lands in front of the ones before it.
+      The last layer you add (a frame, a logo, a UI border) ends up on top.
+      Use the ↑ ↓ buttons to re-stack.</p>
+      <div id="layers"></div>
+      <p><button type="button" id="addLayer">+ Add a layer</button></p>
+      <p id="bSummary" aria-live="polite"></p>
+      <div id="bProblems" aria-live="polite"></div>
+      <p><button type="button" class="secondary" id="exportRecipe">Download this layer list as a recipe (JSON)</button>
+      <span class="hint"> — save it, and the Load recipe tab can re-create this exact stack later.</span></p>
+    </section>
+  </div>
+
+  <!-- ======================= LOAD ======================= -->
+  <div id="panelLoad" hidden>
+    <section>
+      <h2>1 · Your layer list (JSON)</h2>
+      <p class="hint">A small file that names your layers, the trait pictures in each
+      layer, and how rare each trait is. The format is written up in the README.</p>
+      <label class="file"><input type="file" id="jsonFile" accept=".json,application/json"></label>
+      <p class="hint">No files handy? <button type="button" class="secondary" id="loadExample">Load the built-in example</button>
+      <span id="exampleNote"></span></p>
+      <p id="summary" aria-live="polite"></p>
+    </section>
+
+    <section>
+      <h2>2 · Your layer pictures (PNG)</h2>
+      <p class="hint">Pick every PNG your layer list points at. Selecting a whole folder
+      works too — folder names help the machine match pictures to the list.</p>
+      <label class="file"><span class="hint">Pick files:</span>
+        <input type="file" id="pngFiles" accept=".png,image/png" multiple></label>
+      <label class="file"><span class="hint">…or pick a folder:</span>
+        <input type="file" id="pngFolder" webkitdirectory></label>
+      <div id="problems" aria-live="polite"></div>
+    </section>
+  </div>
+
+  <!-- ======================= MAKE ======================= -->
   <section>
     <h2>3 · Make them</h2>
     <div class="row">
-      <label class="field"><span>How many? (1–100 per run)</span>
-        <input type="number" id="count" min="1" max="100" value="10"></label>
+      <label class="field"><span>How many? (1–1000 — downloads come in zips of 100)</span>
+        <input type="number" id="count" min="1" max="1000" value="10"></label>
       <label class="field"><span>Start numbering at</span>
         <input type="number" id="offset" min="0" value="1"></label>
       <label class="field"><span>Seed (optional — same seed, same set)</span>
@@ -89,39 +158,245 @@
     </div>
     <p>
       <button type="button" id="generate" disabled>Generate</button>
-      <button type="button" id="download" class="secondary" disabled>Download the zip</button>
+      <button type="button" id="cancel" class="secondary" hidden>Cancel</button>
     </p>
     <p id="runStatus" class="hint" aria-live="polite"></p>
     <div id="grid"></div>
+    <div id="downloads"></div>
   </section>
 
   <footer>
-    <p><b>Why 100 at a time?</b> The pictures are built on your machine, in this tab.
-    A hundred big pictures is about what a browser tab can hold comfortably —
-    so runs are capped at 100. Need 500? Run it five times and raise
-    “start numbering at” by 100 each time (1, 101, 201…). Same seed plus the
-    same layer list always makes the same set, anywhere.</p>
+    <p><b>Why zips of 100?</b> The pictures are built on your machine, in this tab.
+    A run can make up to 1000 pieces, and they download the way NFTexport did it —
+    one zip per 100 pieces, each zip waiting for your click, nothing auto-downloaded.
+    Every zip also carries its <code>recipe.json</code> and <code>run-manifest.json</code>,
+    so any batch can be re-created exactly: same layer list plus same seed makes the
+    same set, anywhere, forever.</p>
     <p>Open source, MIT licensed. No server, no accounts, no tracking.</p>
   </footer>
 </main>
 
 <script type="module">
 import {
-  VERSION, MAX_PER_RUN, validateConfig, checkFiles, pngSize,
-  generateRun, buildRunEntries, createZip, pieceImageName,
+  VERSION, MAX_PER_RUN, MAX_TOTAL, validateConfig, checkFiles, pngSize,
+  generateRun, buildRecipe, buildBatchEntries, batchZipName, planBatches,
+  createZip, pieceName, slugify, combinationSpace,
 } from "./machine.js";
 
 const $ = (id) => document.getElementById(id);
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
 const state = {
+  mode: "build",
+  // load-recipe mode
   config: null,
   files: new Map(),      // key -> { file: File|null, bytes: Uint8Array }
   configProblems: [],
   missing: [],
   sizeProblems: [],
-  run: null,
-  pieceBytes: new Map(), // piece number -> Uint8Array (composited PNG)
   bitmaps: new Map(),    // file key -> ImageBitmap
+  // run results
+  run: null,
+  runConfig: null,
+  pieceBytes: new Map(), // piece number -> Uint8Array (composited PNG)
+  generating: false,
+  cancel: false,
 };
+
+// ---------------------------------------------------------------------------
+// Layer builder
+// ---------------------------------------------------------------------------
+
+const builder = { name: "", description: "", width: null, height: null, layers: [] };
+let layerSeq = 0;
+let traitSeq = 0;
+// builder.layers is stored in ADD order = back -> front.
+// The screen shows it reversed: front of the image at the top.
+
+function newLayer(name) {
+  return { id: ++layerSeq, name: name || "", allowEmpty: false, traits: [] };
+}
+builder.layers.push(newLayer("Background"));
+
+function findLayer(id) { return builder.layers.find((l) => l.id === id); }
+
+function buildProblems() {
+  const problems = [];
+  if (!builder.name.trim()) problems.push("Give the collection a name (step 1).");
+  if (builder.layers.length === 0) problems.push("Add at least one layer.");
+  const names = new Set();
+  builder.layers.forEach((layer, i) => {
+    const label = layer.name || `Layer ${i + 1}`;
+    if (!layer.name.trim()) problems.push(`Layer ${i + 1} has no name.`);
+    else if (names.has(layer.name)) problems.push(`Two layers are named "${layer.name}" — layer names must be unique.`);
+    else names.add(layer.name);
+    if (layer.traits.length === 0) {
+      problems.push(`"${label}" has no pictures yet — add some PNGs to it.`);
+      return;
+    }
+    const tnames = new Set();
+    for (const t of layer.traits) {
+      if (tnames.has(t.name)) problems.push(`"${label}" has two pictures named "${t.name}" — remove one.`);
+      else tnames.add(t.name);
+      if (!t.size) problems.push(`"${t.file}" is not a PNG file.`);
+      else if (builder.width && (t.size.width !== builder.width || t.size.height !== builder.height)) {
+        problems.push(`"${t.file}" is ${t.size.width}×${t.size.height}, but the canvas is ${builder.width}×${builder.height}.`);
+      }
+    }
+  });
+  return problems;
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function renderBuilder() {
+  $("canvasLine").textContent = builder.width
+    ? `Canvas: ${builder.width}×${builder.height} — set by the first picture added. Every picture must match it.`
+    : "Canvas: not set yet — the first picture you add sets the size, and every other picture must match it.";
+
+  const wrap = $("layers");
+  const total = builder.layers.length;
+  const display = [...builder.layers].reverse(); // front at top
+  wrap.innerHTML = display.map((layer, di) => {
+    const pos = di === 0 ? "FRONT" : di === total - 1 ? "BACK" : `${di + 1} of ${total} from front`;
+    const chips = layer.traits.map((t) => `
+      <span class="chip">${esc(t.name)} <span class="dim">${t.size ? `${t.size.width}×${t.size.height}` : "not a PNG"}</span>
+        <button type="button" data-act="rmtrait" data-lid="${layer.id}" data-tid="${t.id}" title="Remove this picture">×</button>
+      </span>`).join("");
+    const wrows = layer.traits.map((t) => `
+      <div class="wrow"><span>${esc(t.name)}</span>
+        <input type="number" min="0" step="any" value="${t.weight}" data-wlid="${layer.id}" data-wtid="${t.id}">
+      </div>`).join("");
+    return `
+    <div class="layer">
+      <div class="layer-head">
+        <input type="text" class="lname" value="${esc(layer.name)}" placeholder="Layer name" data-lid="${layer.id}">
+        <span class="pos">${pos}</span>
+        <button type="button" class="small secondary" data-act="up" data-lid="${layer.id}" ${di === 0 ? "disabled" : ""}>↑</button>
+        <button type="button" class="small secondary" data-act="down" data-lid="${layer.id}" ${di === total - 1 ? "disabled" : ""}>↓</button>
+        <button type="button" class="small secondary" data-act="rmlayer" data-lid="${layer.id}">Remove layer</button>
+      </div>
+      <div class="chips">${chips || '<span class="hint">No pictures yet.</span>'}</div>
+      <div class="addfiles">
+        <label class="file"><span class="hint">Add pictures:</span>
+          <input type="file" accept=".png,image/png" multiple data-addfiles="${layer.id}"></label>
+        <label class="file"><span class="hint">…or a folder of pictures:</span>
+          <input type="file" webkitdirectory data-addfolder="${layer.id}"></label>
+      </div>
+      <label class="checkline"><input type="checkbox" data-allowempty="${layer.id}" ${layer.allowEmpty ? "checked" : ""}>
+        This layer can be empty — some pieces draw nothing here (and get no attribute for it)</label>
+      <details class="weights"><summary>Rarity weights (default 1 — a weight-10 picture is picked about 10× as often)</summary>
+        ${wrows || '<p class="hint">No pictures yet.</p>'}
+      </details>
+    </div>`;
+  }).join("");
+
+  const recipe = buildRecipe(builder);
+  const problems = buildProblems();
+  if (builder.layers.some((l) => l.traits.length)) {
+    $("bSummary").innerHTML =
+      `<b>${esc(builder.name || "Unnamed collection")}</b> — ${builder.layers.length} layers, ` +
+      `<b>${combinationSpace(recipe).toLocaleString()}</b> possible combinations.`;
+  } else {
+    $("bSummary").textContent = "";
+  }
+  $("bProblems").innerHTML = problems.length === 0
+    ? (builder.layers.length ? `<p class="ok">Everything checks out — this stack is ready to generate.</p>` : "")
+    : `<ul class="problems">${problems.map((p) => `<li>${esc(p)}</li>`).join("")}</ul>`;
+  refreshGate();
+}
+
+async function addPictures(layer, fileList) {
+  for (const file of fileList) {
+    if (!/\.png$/i.test(file.name)) continue;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const size = pngSize(bytes);
+    if (builder.width === null && size) {
+      builder.width = size.width;
+      builder.height = size.height;
+    }
+    const name = file.name.replace(/\.[^.]+$/, "");
+    if (layer.traits.some((t) => t.name === name)) continue; // duplicate name: flagged by the checker if it ever lands
+    layer.traits.push({ id: ++traitSeq, name, file: file.name, weight: 1, bytes, size });
+  }
+  renderBuilder();
+}
+
+// Reorder in DISPLAY order (front at top), then store back.
+function moveLayerDisplay(layerId, dir) {
+  const display = [...builder.layers].reverse();
+  const i = display.findIndex((l) => l.id === layerId);
+  const j = i + dir;
+  if (i < 0 || j < 0 || j >= display.length) return;
+  [display[i], display[j]] = [display[j], display[i]];
+  builder.layers = display.reverse();
+  renderBuilder();
+}
+
+$("layers").addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-act]");
+  if (!btn) return;
+  const lid = Number(btn.dataset.lid);
+  const layer = findLayer(lid);
+  if (!layer) return;
+  if (btn.dataset.act === "up") moveLayerDisplay(lid, -1);
+  else if (btn.dataset.act === "down") moveLayerDisplay(lid, 1);
+  else if (btn.dataset.act === "rmlayer") {
+    builder.layers = builder.layers.filter((l) => l.id !== lid);
+    if (builder.layers.every((l) => l.traits.length === 0)) { builder.width = null; builder.height = null; }
+    renderBuilder();
+  } else if (btn.dataset.act === "rmtrait") {
+    layer.traits = layer.traits.filter((t) => t.id !== Number(btn.dataset.tid));
+    if (builder.layers.every((l) => l.traits.length === 0)) { builder.width = null; builder.height = null; }
+    renderBuilder();
+  }
+});
+$("layers").addEventListener("change", async (e) => {
+  const el = e.target;
+  if (el.dataset.addfiles || el.dataset.addfolder) {
+    const layer = findLayer(Number(el.dataset.addfiles || el.dataset.addfolder));
+    if (layer) await addPictures(layer, el.files);
+    return;
+  }
+  if (el.classList.contains("lname")) {
+    const layer = findLayer(Number(el.dataset.lid));
+    if (layer) { layer.name = el.value; renderBuilder(); }
+    return;
+  }
+  if (el.dataset.allowempty) {
+    const layer = findLayer(Number(el.dataset.allowempty));
+    if (layer) { layer.allowEmpty = el.checked; renderBuilder(); }
+    return;
+  }
+  if (el.dataset.wlid) {
+    const layer = findLayer(Number(el.dataset.wlid));
+    const trait = layer && layer.traits.find((t) => t.id === Number(el.dataset.wtid));
+    if (trait) {
+      const w = Number(el.value);
+      trait.weight = Number.isFinite(w) && w > 0 ? w : 1;
+      el.value = trait.weight;
+    }
+  }
+});
+$("bName").addEventListener("change", () => { builder.name = $("bName").value; renderBuilder(); });
+$("bDesc").addEventListener("change", () => { builder.description = $("bDesc").value; });
+$("addLayer").addEventListener("click", () => {
+  builder.layers.push(newLayer(""));
+  renderBuilder();
+  const inputs = $("layers").querySelectorAll("input.lname");
+  if (inputs.length) inputs[0].focus(); // new layer renders at the top (front)
+});
+$("exportRecipe").addEventListener("click", () => {
+  const recipe = buildRecipe(builder);
+  const bytes = new TextEncoder().encode(JSON.stringify(recipe, null, 2));
+  downloadBytes(bytes, `${slugify(builder.name || "collection")}-recipe.json`, "application/json");
+});
+
+// ---------------------------------------------------------------------------
+// Load-recipe mode (the v1 flow)
+// ---------------------------------------------------------------------------
 
 function keyOf(file) {
   return (file.webkitRelativePath || file.name).replace(/\\/g, "/");
@@ -133,10 +408,10 @@ async function addFiles(fileList) {
     const buf = new Uint8Array(await file.arrayBuffer());
     state.files.set(keyOf(file), { file, bytes: buf });
   }
-  await refresh();
+  await refreshLoad();
 }
 
-async function refresh() {
+async function refreshLoad() {
   const problemsEl = $("problems");
   const summaryEl = $("summary");
   state.configProblems = state.config ? validateConfig(state.config) : [];
@@ -157,9 +432,9 @@ async function refresh() {
       }
     }
     const layers = state.config.layers.length;
-    const combos = state.config.layers.reduce((a, l) => a * Math.max(1, l.traits.length), 1);
+    const combos = combinationSpace(state.config);
     summaryEl.innerHTML =
-      `<b>${state.config.name}</b> — ${state.config.width}×${state.config.height}, ` +
+      `<b>${esc(state.config.name)}</b> — ${state.config.width}×${state.config.height}, ` +
       `${layers} layers, <b>${combos.toLocaleString()}</b> possible combinations.`;
   } else {
     summaryEl.textContent = state.config ? "" : summaryEl.textContent;
@@ -176,22 +451,9 @@ async function refresh() {
   } else if (items.length === 0) {
     problemsEl.innerHTML = `<p class="ok">Everything checks out — every picture is here and the right size.</p>`;
   } else {
-    problemsEl.innerHTML = `<ul class="problems">${items.map((i) => `<li>${i}</li>`).join("")}</ul>`;
+    problemsEl.innerHTML = `<ul class="problems">${items.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>`;
   }
-  $("generate").disabled = !(state.config && items.length === 0);
-}
-
-async function bitmapFor(traitFile) {
-  const keys = [...state.files.keys()];
-  // Resolve through the same rules the checker used.
-  const { resolved } = checkFiles(state.config, keys);
-  const key = resolved.get(traitFile);
-  if (!key) throw new Error("file not found: " + traitFile);
-  if (!state.bitmaps.has(key)) {
-    const { bytes } = state.files.get(key);
-    state.bitmaps.set(key, await createImageBitmap(new Blob([bytes], { type: "image/png" })));
-  }
-  return state.bitmaps.get(key);
+  refreshGate();
 }
 
 $("jsonFile").addEventListener("change", async (e) => {
@@ -202,13 +464,13 @@ $("jsonFile").addEventListener("change", async (e) => {
   } catch (err) {
     state.config = null;
     $("summary").textContent = "";
-    $("problems").innerHTML = `<ul class="problems"><li>That file is not valid JSON: ${err.message}</li></ul>`;
-    $("generate").disabled = true;
+    $("problems").innerHTML = `<ul class="problems"><li>That file is not valid JSON: ${esc(err.message)}</li></ul>`;
+    refreshGate();
     return;
   }
   state.run = null;
-  $("download").disabled = true;
-  await refresh();
+  $("downloads").innerHTML = "";
+  await refreshLoad();
 });
 $("pngFiles").addEventListener("change", (e) => addFiles(e.target.files));
 $("pngFolder").addEventListener("change", (e) => addFiles(e.target.files));
@@ -231,80 +493,192 @@ $("loadExample").addEventListener("click", async () => {
     }
     note.textContent = " Example loaded — hit Generate.";
     state.run = null;
-    $("download").disabled = true;
-    await refresh();
+    $("downloads").innerHTML = "";
+    await refreshLoad();
   } catch {
     note.textContent = " The example could not be fetched from this page — open the example folder and pick example.json plus its PNGs by hand.";
   }
 });
 
+// ---------------------------------------------------------------------------
+// Tabs + generate gating
+// ---------------------------------------------------------------------------
+
+function currentSource() {
+  if (state.mode === "build") {
+    const problems = buildProblems();
+    return { config: buildRecipe(builder), problems };
+  }
+  const problems = [
+    ...state.configProblems,
+    ...state.missing.map((m) => `missing ${m.file}`),
+    ...state.sizeProblems,
+  ];
+  return { config: state.config, problems: state.config ? problems : ["no config"] };
+}
+
+function refreshGate() {
+  const { config, problems } = currentSource();
+  $("generate").disabled = state.generating || !config || problems.length > 0;
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  $("tabBuild").classList.toggle("active", mode === "build");
+  $("tabLoad").classList.toggle("active", mode === "load");
+  $("panelBuild").hidden = mode !== "build";
+  $("panelLoad").hidden = mode !== "load";
+  refreshGate();
+}
+$("tabBuild").addEventListener("click", () => setMode("build"));
+$("tabLoad").addEventListener("click", () => setMode("load"));
+
+// ---------------------------------------------------------------------------
+// Compositing + generation
+// ---------------------------------------------------------------------------
+
+const traitBitmaps = new Map(); // builder trait id -> ImageBitmap
+
+async function bitmapForPick(pick) {
+  if (state.mode === "build") {
+    const layer = builder.layers.find((l) => l.name === pick.layer);
+    const trait = layer && layer.traits.find((t) => t.name === pick.trait);
+    if (!trait) throw new Error("picture not found: " + pick.layer + " / " + pick.trait);
+    if (!traitBitmaps.has(trait.id)) {
+      traitBitmaps.set(trait.id, await createImageBitmap(new Blob([trait.bytes], { type: "image/png" })));
+    }
+    return traitBitmaps.get(trait.id);
+  }
+  const { resolved } = checkFiles(state.config, [...state.files.keys()]);
+  const key = resolved.get(pick.file);
+  if (!key) throw new Error("file not found: " + pick.file);
+  if (!state.bitmaps.has(key)) {
+    const { bytes } = state.files.get(key);
+    state.bitmaps.set(key, await createImageBitmap(new Blob([bytes], { type: "image/png" })));
+  }
+  return state.bitmaps.get(key);
+}
+
+function downloadBytes(bytes, filename, type = "application/zip") {
+  const blob = bytes instanceof Blob ? bytes : new Blob([bytes], { type });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+
+function renderDownloads() {
+  const wrap = $("downloads");
+  wrap.innerHTML = "";
+  if (!state.run || state.run.pieces.length === 0) return;
+  const batches = planBatches(state.run.pieces.length, MAX_PER_RUN, state.run.offset);
+  const head = document.createElement("h2");
+  head.textContent = batches.length === 1 ? "Download your zip" : `Download your ${batches.length} zips`;
+  const note = document.createElement("p");
+  note.className = "hint";
+  note.textContent = "One zip per 100 pieces, NFTexport-style. Each zip is built when you click it — nothing downloads on its own. Every zip includes its recipe.json and run-manifest.json.";
+  wrap.append(head, note);
+  for (const batch of batches) {
+    const row = document.createElement("div");
+    row.className = "batch";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "secondary";
+    const name = batchZipName(state.runConfig, batch);
+    btn.textContent = `Download ${name}`;
+    btn.addEventListener("click", () => {
+      const entries = buildBatchEntries(state.runConfig, state.run, batch, state.pieceBytes);
+      downloadBytes(createZip(entries), name);
+    });
+    const span = document.createElement("span");
+    const n = state.run.pieces.filter((p) => p.number >= batch.start && p.number <= batch.end).length;
+    span.textContent = `pieces ${batch.start}–${batch.end} (${n} piece${n === 1 ? "" : "s"})`;
+    row.append(btn, span);
+    wrap.append(row);
+  }
+}
+
+$("cancel").addEventListener("click", () => { state.cancel = true; });
+
 $("generate").addEventListener("click", async () => {
-  const btn = $("generate");
-  btn.disabled = true;
-  $("download").disabled = true;
+  const { config, problems } = currentSource();
+  if (!config || problems.length > 0 || state.generating) return;
+  state.generating = true;
+  state.cancel = false;
+  $("generate").disabled = true;
+  $("cancel").hidden = false;
   const status = $("runStatus");
   const grid = $("grid");
   grid.innerHTML = "";
+  $("downloads").innerHTML = "";
   state.pieceBytes = new Map();
 
-  const count = Math.max(1, Math.min(MAX_PER_RUN, Math.floor(Number($("count").value) || 1)));
+  const count = Math.max(1, Math.min(MAX_TOTAL, Math.floor(Number($("count").value) || 1)));
   const offset = Math.max(0, Math.floor(Number($("offset").value) || 1));
   const seedText = $("seed").value.trim();
-  const run = generateRun(state.config, { count, offset, seed: seedText === "" ? null : seedText });
-  state.run = run;
+  const run = generateRun(config, { count, offset, seed: seedText === "" ? null : seedText });
+  state.runConfig = config;
 
   const canvas = document.createElement("canvas");
-  canvas.width = state.config.width;
-  canvas.height = state.config.height;
+  canvas.width = config.width;
+  canvas.height = config.height;
   const ctx = canvas.getContext("2d");
 
   let made = 0;
+  let shown = 0;
   for (const piece of run.pieces) {
+    if (state.cancel) break;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     for (const pick of piece.picks) {
       if (!pick.file) continue;
-      ctx.drawImage(await bitmapFor(pick.file), 0, 0);
+      ctx.drawImage(await bitmapForPick(pick), 0, 0);
     }
     const blob = await new Promise((res) => canvas.toBlob(res, "image/png"));
     const bytes = new Uint8Array(await blob.arrayBuffer());
     state.pieceBytes.set(piece.number, bytes);
-
-    const fig = document.createElement("figure");
-    const img = document.createElement("img");
-    img.src = URL.createObjectURL(blob);
-    img.alt = pieceImageName(piece.number);
-    const cap = document.createElement("figcaption");
-    const traits = piece.picks.map((p) => `${p.layer}: ${p.trait}`).join(" · ");
-    cap.innerHTML = `<b>#${piece.number}</b>${traits}`;
-    fig.append(img, cap);
-    grid.append(fig);
     made++;
-    status.textContent = `Made ${made} of ${run.pieces.length}…`;
+    if (shown < 24) {
+      shown++;
+      const fig = document.createElement("figure");
+      const img = document.createElement("img");
+      img.src = URL.createObjectURL(blob);
+      img.alt = pieceName(config, piece.number);
+      const cap = document.createElement("figcaption");
+      const traits = piece.picks.map((p) => `${p.layer}: ${p.trait}`).join(" · ");
+      cap.innerHTML = `<b>${esc(pieceName(config, piece.number))}</b>${esc(traits)}`;
+      fig.append(img, cap);
+      grid.append(fig);
+    }
+    if (made % 10 === 0 || made === run.pieces.length) {
+      status.textContent = `Made ${made} of ${run.pieces.length}…`;
+      await tick();
+    }
   }
 
-  let msg = `Done — ${run.pieces.length} piece${run.pieces.length === 1 ? "" : "s"} made. Seed used: ${run.seed} (same seed + same layer list = same set, every time).`;
-  if (run.exhausted) {
-    msg = `The machine ran out of unique combinations after ${run.pieces.length} of ${run.requested} pieces — ` +
+  const donePieces = run.pieces.filter((p) => state.pieceBytes.has(p.number));
+  state.run = { ...run, pieces: donePieces };
+
+  let msg;
+  if (state.cancel) {
+    msg = `Cancelled after ${donePieces.length} piece${donePieces.length === 1 ? "" : "s"} — the ones that were finished are yours to download below. Seed used: ${run.seed}.`;
+  } else if (run.exhausted) {
+    msg = `The machine ran out of unique combinations after ${donePieces.length} of ${run.requested} pieces — ` +
       `this layer list only has ${run.combinationSpace.toLocaleString()} possible combinations. ` +
       `Lower the count or add more traits. Seed used: ${run.seed}.`;
+  } else {
+    msg = `Done — ${donePieces.length} piece${donePieces.length === 1 ? "" : "s"} made. Seed used: ${run.seed} (same seed + same layer list = same set, every time).` +
+      (donePieces.length > 24 ? ` Preview shows the first 24.` : "");
   }
   status.textContent = msg;
-  $("download").disabled = run.pieces.length === 0;
-  btn.disabled = false;
+  renderDownloads();
+  state.generating = false;
+  $("cancel").hidden = true;
+  refreshGate();
 });
 
-$("download").addEventListener("click", () => {
-  if (!state.run) return;
-  const entries = buildRunEntries(state.config, state.run, state.pieceBytes);
-  const zip = createZip(entries);
-  const blob = new Blob([zip], { type: "application/zip" });
-  const a = document.createElement("a");
-  const safeName = (state.config.name || "pfp").replace(/[^\w\- ]+/g, "").trim().replace(/\s+/g, "-") || "pfp";
-  a.href = URL.createObjectURL(blob);
-  a.download = `${safeName}-run.zip`;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-});
+renderBuilder();
+refreshLoad();
 </script>
 </body>
 </html>

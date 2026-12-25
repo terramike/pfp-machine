@@ -19,10 +19,18 @@
 // Layers stack in array order (first = bottom). `weight` is optional
 // (default 1). A trait with an empty `file` is an empty slot: nothing
 // is drawn for that layer, and no attribute is emitted for it.
+//
+// v2 adds two things, both optional, both backwards compatible:
+//   * a layer may carry "allowEmpty": true — the machine may draw
+//     nothing from that layer (an implicit empty pick of weight 1;
+//     no attribute is emitted), on top of the layer's real traits.
+//   * runs may ask for up to MAX_TOTAL pieces; they download in
+//     batches of MAX_PER_RUN, NFTexport-style, one zip per batch.
 
 export const COMPILER = "pfp-machine";
-export const VERSION = "1.0.0";
-export const MAX_PER_RUN = 100;
+export const VERSION = "2.0.0";
+export const MAX_PER_RUN = 100; // pieces per batch zip
+export const MAX_TOTAL = 1000; // pieces per run, across all batches
 
 // ---------------------------------------------------------------------------
 // Seeds and the PRNG
@@ -82,12 +90,24 @@ export function pickWeightedIndex(rng, traits) {
   return traits.length - 1;
 }
 
-// Total number of distinct trait combinations the config can produce.
-export function combinationSpace(config) {
-  return config.layers.reduce((acc, layer) => acc * Math.max(1, layer.traits.length), 1);
+// The pick options for one layer: its real traits, plus — when the
+// layer allows empty — one implicit empty pick (weight 1) that draws
+// nothing and emits no attribute.
+const EMPTY_PICK = { name: "None", file: "", weight: 1 };
+export function effectiveTraits(layer) {
+  const traits = layer && Array.isArray(layer.traits) ? layer.traits : [];
+  return layer && layer.allowEmpty ? [...traits, EMPTY_PICK] : traits;
 }
 
-// Generate up to `count` unique trait combinations.
+// Total number of distinct trait combinations the config can produce.
+export function combinationSpace(config) {
+  return config.layers.reduce((acc, layer) => acc * Math.max(1, effectiveTraits(layer).length), 1);
+}
+
+// Generate up to `count` unique trait combinations (count is clamped
+// to MAX_TOTAL). One seeded PRNG stream drives the whole run and
+// duplicates are rejected across the whole run, so splitting a run
+// into batch zips afterwards never changes which pieces exist.
 // options: { count, offset = 1, seed = null, maxAttemptsPerPiece = 250 }
 // Returns { seed, requested, offset, pieces, exhausted, combinationSpace }.
 // Each piece is { number, picks: [{ layer, trait, file }] }.
@@ -95,7 +115,7 @@ export function combinationSpace(config) {
 // `exhausted` is true and `pieces` holds what could be made — the
 // caller must say so plainly rather than pretend the run completed.
 export function generateRun(config, options = {}) {
-  const count = Math.max(0, Math.min(MAX_PER_RUN, Math.floor(options.count ?? 0)));
+  const count = Math.max(0, Math.min(MAX_TOTAL, Math.floor(options.count ?? 0)));
   const offset = Math.max(0, Math.floor(options.offset ?? 1));
   const maxAttempts = Math.max(1, Math.floor(options.maxAttemptsPerPiece ?? 250));
   let seed = toSeedUint32(options.seed);
@@ -109,10 +129,11 @@ export function generateRun(config, options = {}) {
     let picks = null;
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const candidate = config.layers.map((layer) => {
-        if (!layer.traits || layer.traits.length === 0) {
+        const options = effectiveTraits(layer);
+        if (options.length === 0) {
           return { layer: layer.name, trait: "None", file: "" };
         }
-        const trait = layer.traits[pickWeightedIndex(rng, layer.traits)];
+        const trait = options[pickWeightedIndex(rng, options)];
         return { layer: layer.name, trait: trait.name, file: trait.file || "" };
       });
       const key = candidate.map((p) => p.layer + "=" + p.trait).join("|");
@@ -133,29 +154,105 @@ export function generateRun(config, options = {}) {
 }
 
 // ---------------------------------------------------------------------------
-// Metadata (NFTexport.io shape) and the run manifest
+// Piece naming — the NFTexport.io conventions
 // ---------------------------------------------------------------------------
 
-export function pieceImageName(number) {
-  return String(number).padStart(4, "0") + ".png";
+// "XRPixeljet_1" — collection name, underscore, piece number.
+export function pieceName(config, number) {
+  return `${config.name}_${number}`;
 }
 
-export function pieceMetaName(number) {
-  return String(number).padStart(4, "0") + ".json";
+// "xrpixeljet_1.png" — the piece name lowercased, plus ".png".
+// (Lowercased literally: a space in the collection name stays a space.)
+export function pieceImageName(config, number) {
+  return pieceName(config, number).toLowerCase() + ".png";
 }
+
+// "XRPixeljet_1.json" — the piece name as-is, plus ".json".
+export function pieceMetaName(config, number) {
+  return pieceName(config, number) + ".json";
+}
+
+// For ZIP filenames only: lowercase, every run of non-alphanumerics
+// becomes one hyphen, no leading/trailing hyphens.
+export function slugify(text) {
+  const slug = String(text ?? "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return slug || "pfp";
+}
+
+// ---------------------------------------------------------------------------
+// Batches — runs download in zips of MAX_PER_RUN pieces
+// ---------------------------------------------------------------------------
+
+// Split a run of `total` pieces (numbered from `offset`) into batch
+// ranges of `size` pieces. planBatches(250) ->
+// [{start:1,end:100},{start:101,end:200},{start:201,end:250}]
+export function planBatches(total, size = MAX_PER_RUN, offset = 1) {
+  const t = Math.max(0, Math.floor(total) || 0);
+  const s = Math.max(1, Math.floor(size) || MAX_PER_RUN);
+  const first = Math.max(0, Math.floor(offset) || 0);
+  const batches = [];
+  for (let start = first; start < first + t; start += s) {
+    batches.push({ start, end: Math.min(first + t - 1, start + s - 1) });
+  }
+  return batches;
+}
+
+// "xrpixel-jets-101-200.zip"
+export function batchZipName(config, batch) {
+  return `${slugify(config.name)}-${batch.start}-${batch.end}.zip`;
+}
+
+// ---------------------------------------------------------------------------
+// Recipes — turn builder state into the loader's layer JSON
+// ---------------------------------------------------------------------------
+
+// The page's layer builder keeps its own working state (it may carry
+// image bytes, UI ids, and other extras). buildRecipe distils it into
+// a clean layer-list JSON — the exact format validateConfig and the
+// Load-recipe tab eat — so a built recipe can be downloaded, saved,
+// and re-loaded later. Per-layer `allowEmpty` is carried through;
+// extra fields on traits (bytes, ids) are dropped, and every trait
+// gets an explicit numeric weight.
+export function buildRecipe(state) {
+  const clean = { name: "", description: "", width: 0, height: 0, layers: [] };
+  if (!state || typeof state !== "object") return clean;
+  clean.name = typeof state.name === "string" ? state.name : "";
+  clean.description = typeof state.description === "string" ? state.description : "";
+  clean.width = state.width || 0;
+  clean.height = state.height || 0;
+  clean.layers = (Array.isArray(state.layers) ? state.layers : []).map((layer) => {
+    const out = { name: layer && typeof layer.name === "string" ? layer.name : "" };
+    if (layer && layer.allowEmpty) out.allowEmpty = true;
+    out.traits = (layer && Array.isArray(layer.traits) ? layer.traits : []).map((t) => ({
+      name: t && typeof t.name === "string" ? t.name : "",
+      file: t && typeof t.file === "string" ? t.file : "",
+      weight: traitWeight(t),
+    }));
+    return out;
+  });
+  return clean;
+}
+
+// ---------------------------------------------------------------------------
+// Metadata (NFTexport.io shape) and the run manifest
+// ---------------------------------------------------------------------------
 
 // One piece's metadata, in the shape NFTexport.io writes and mint
 // pipelines already eat: name, description, image, attributes,
 // properties.files, category, creators, compiler.
 export function buildMetadata(config, piece) {
-  const image = pieceImageName(piece.number);
+  const image = pieceImageName(config, piece.number);
   const attributes = [];
   for (const pick of piece.picks) {
     if (!pick.file) continue; // empty slot: nothing drawn, no attribute
     attributes.push({ trait_type: pick.layer, value: pick.trait });
   }
   return {
-    name: `${config.name}_${piece.number}`,
+    name: pieceName(config, piece.number),
     description: config.description || "",
     external_url: "",
     image,
@@ -171,13 +268,19 @@ export function buildMetadata(config, piece) {
 
 // run-manifest.json: everything needed to reproduce the run —
 // collection, seed, counts, and a snapshot of the weights used.
-export function buildManifest(config, run) {
-  return {
+// When `batch` ({start, end}) is given, the manifest is scoped to
+// that batch: `count` counts only the batch's pieces and a `batch`
+// field names the range this zip covers.
+export function buildManifest(config, run, batch = null) {
+  const inRange = batch
+    ? run.pieces.filter((p) => p.number >= batch.start && p.number <= batch.end)
+    : run.pieces;
+  const manifest = {
     collection: config.name,
     generator: COMPILER,
     version: VERSION,
     seed: run.seed,
-    count: run.pieces.length,
+    count: inRange.length,
     requested: run.requested,
     offset: run.offset,
     exhausted: run.exhausted,
@@ -186,6 +289,7 @@ export function buildManifest(config, run) {
     height: config.height,
     weights: config.layers.map((layer) => ({
       layer: layer.name,
+      allowEmpty: !!layer.allowEmpty,
       traits: (layer.traits || []).map((t) => ({
         name: t.name,
         file: t.file || "",
@@ -193,26 +297,57 @@ export function buildManifest(config, run) {
       })),
     })),
   };
+  if (batch) manifest.batch = { start: batch.start, end: batch.end };
+  return manifest;
 }
 
-// Build the zip entry list for a finished run. `imageBytes` supplies
+function imageBytesFor(imageBytes, piece) {
+  return typeof imageBytes === "function" ? imageBytes(piece) : imageBytes.get(piece.number);
+}
+
+// Build the zip entry list for a whole run. `imageBytes` supplies
 // each piece's composited PNG: either a Map keyed by piece number or
 // a function (piece) => Uint8Array. Entry order is fixed: for each
 // piece its PNG then its metadata JSON, manifest last.
 export function buildRunEntries(config, run, imageBytes) {
   const enc = new TextEncoder();
-  const getBytes = typeof imageBytes === "function" ? imageBytes : (piece) => imageBytes.get(piece.number);
   const entries = [];
   for (const piece of run.pieces) {
-    entries.push({ name: pieceImageName(piece.number), data: getBytes(piece) });
+    entries.push({ name: pieceImageName(config, piece.number), data: imageBytesFor(imageBytes, piece) });
     entries.push({
-      name: pieceMetaName(piece.number),
+      name: pieceMetaName(config, piece.number),
       data: enc.encode(JSON.stringify(buildMetadata(config, piece), null, 2)),
     });
   }
   entries.push({
     name: "run-manifest.json",
     data: enc.encode(JSON.stringify(buildManifest(config, run), null, 2)),
+  });
+  return entries;
+}
+
+// Build the zip entry list for ONE batch of a run: the batch's PNGs
+// and metadata JSONs (flat, NFTexport-style), then recipe.json — the
+// full layer recipe, so the batch can be re-created on its own — and
+// a batch-scoped run-manifest.json.
+export function buildBatchEntries(config, run, batch, imageBytes) {
+  const enc = new TextEncoder();
+  const pieces = run.pieces.filter((p) => p.number >= batch.start && p.number <= batch.end);
+  const entries = [];
+  for (const piece of pieces) {
+    entries.push({ name: pieceImageName(config, piece.number), data: imageBytesFor(imageBytes, piece) });
+    entries.push({
+      name: pieceMetaName(config, piece.number),
+      data: enc.encode(JSON.stringify(buildMetadata(config, piece), null, 2)),
+    });
+  }
+  entries.push({
+    name: "recipe.json",
+    data: enc.encode(JSON.stringify(buildRecipe(config), null, 2)),
+  });
+  entries.push({
+    name: "run-manifest.json",
+    data: enc.encode(JSON.stringify(buildManifest(config, run, batch), null, 2)),
   });
   return entries;
 }
@@ -321,6 +456,9 @@ export function createZip(entries) {
 // ---------------------------------------------------------------------------
 
 // Structural problems with the layer JSON itself, as plain strings.
+// A layer may optionally carry "allowEmpty": true (v2) — it is
+// accepted here and needs no trait of its own; v1 recipes, which
+// never heard of it, load exactly as before.
 export function validateConfig(config) {
   const problems = [];
   if (!config || typeof config !== "object") return ["The layer JSON is not an object."];
