@@ -58,6 +58,28 @@ this format ("Download this layer list as a recipe"), the Load-recipe
 tab consumes it, and every batch zip carries it as `recipe.json` — so
 any past run can be re-created exactly.
 
+## If the layer art is AI-generated
+
+Image models cannot emit transparency, consistent scale, or exact
+placement — so generated art needs a prep pipeline before it can
+stack. Full guide: `docs/ai-art-pipeline.md` in the repo. The three
+lessons, one line each:
+
+- **Key against a sample, not a hex code:** generate parts on flat
+  magenta and chroma-key, but sample each image's own background
+  color (corners for parts, center for frames) — the model's magenta
+  is a different pink every time, and a fixed FF00FF key silently
+  leaves some images fully opaque.
+- **Measure the strong-alpha box:** place parts by their
+  alpha > 128 bounding box, with an alpha floor (~40) zeroed —
+  faint key residue stretches the naive box and floats parts off
+  their anchors.
+- **Normalize per layer:** generated parts arrive at inconsistent
+  scales and positions, so scale and anchor each layer by rule
+  (edge, bottom, or a measured overlap — e.g. seat heads into the
+  body layer's socket band), then eyeball one test composite before
+  rolling the run.
+
 ## Before a run — the interview
 
 Settle these with the user first; do not guess the creative calls:

@@ -1,0 +1,68 @@
+# PFP Machine
+
+> A zero-dependency, fully client-side generator for layered PFP / avatar
+> collections in the NFTexport.io format. Stack transparent PNG layers,
+> roll unique weighted-random combinations from a seed, and download
+> images + NFTexport-shaped metadata in flat batch zips of 100.
+> No server, no build step, no accounts; layer art never leaves the
+> user's machine. MIT licensed.
+
+Page: https://terramike.github.io/pfp-machine/
+Repo: https://github.com/terramike/pfp-machine
+Skill (agent playbook): https://github.com/terramike/pfp-machine/blob/main/SKILL.md
+Recipe JSON Schema: https://github.com/terramike/pfp-machine/blob/main/recipe.schema.json
+Capability manifest: https://github.com/terramike/pfp-machine/blob/main/pfp-machine.json
+AI-art pipeline guide: https://github.com/terramike/pfp-machine/blob/main/docs/ai-art-pipeline.md
+
+## Recipe format (the interchange file)
+
+One JSON object: { name, description?, width, height, layers }.
+- width / height: positive integers; every trait PNG must be exactly
+  width x height.
+- layers: non-empty array, stacked in list order (first = back).
+  Layer: { name (unique), allowEmpty? (boolean), traits (non-empty) }.
+- Trait: { name (unique within its layer), file (path relative to the
+  layer-art root; "" = an explicit empty slot that draws nothing and
+  emits no attribute), weight? (positive number, default 1) }.
+Full schema: recipe.schema.json (JSON Schema draft 2020-12), matching
+machine.js validateConfig.
+
+## Operating modes for agents
+
+- Mode A — drive the page (supervised): open the page, use the
+  Load-recipe tab with a recipe you authored from the user's layer
+  folders, set total + seed, Generate, click each batch zip down.
+  The page never auto-downloads. If your harness cannot set file
+  inputs reliably, use Mode B.
+- Mode B — headless twin (full automation): examples/headless/run.mjs
+  in the repo. Uses the same machine.js for selections, metadata and
+  zips, with a PIL compositor (examples/headless/composite.py).
+  node examples/headless/run.mjs <recipe.json> <layersDir> <outDir> <total> [seed] [offset]
+  Requires node >= 18 and python3 + Pillow.
+
+## Output
+
+- Run: up to 1000 pieces, one seeded stream, no duplicate combinations;
+  same recipe + same seed reproduces the identical set anywhere.
+- Batch zips of 100, flat: piece PNGs + metadata JSONs + recipe.json +
+  run-manifest.json. Piece name <Collection>_<n>; metadata file
+  <Collection>_<n>.json; image file is the piece name lowercased +
+  .png; zip name is the slugified collection name + -<start>-<end>.zip.
+- Metadata shape (NFTexport): { name, description, external_url: "",
+  image, attributes: [{ trait_type, value }], properties: { files,
+  category: "image", creators: [] }, compiler: "pfp-machine" }.
+
+## If the layer art is AI-generated
+
+Image models cannot emit transparency. Generate parts on flat
+magenta and chroma-key — sampling each image's own background color —
+then place parts by their strong-alpha (alpha > 128) bounding boxes
+and normalize scale/position per layer. Full guide with a worked
+example: docs/ai-art-pipeline.md.
+
+## Guardrails for agents
+
+Generation is not minting: never mint, list, publish, or upload a
+collection or its art without the user's explicit word. The layer art
+is the user's work — do not copy it into this repo or any public
+surface. Keep the seed and recipe with the output.

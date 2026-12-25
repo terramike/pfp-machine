@@ -8,6 +8,23 @@ server, no build step, no account, and no tracking: your layer pictures
 and your layer list never leave your computer, and the page works
 offline. Fork it, host it anywhere static files live, make it yours.
 
+## Demo — Circuit & Steam (a test collection)
+
+![One Circuit & Steam card: a goggle-eyed steampunk robot with a wrench and a ray gun, in a brass gear frame over a blue circuit-board background](docs/circuit-and-steam-card.png)
+
+![Contact sheet of all 24 Circuit & Steam pieces](docs/circuit-and-steam-contact-sheet.png)
+
+*Circuit & Steam — 24 pieces generated end-to-end by an agent from
+AI-generated layers, seed `steam-test-1`. Six layers (circuit-board
+backgrounds, robot bodies, tool arms left and right, robot heads,
+card borders), five traits each, 15,625 possible combinations —
+art generated, chroma-keyed, placed, and rolled with no human
+touching an image editor. It is a test collection, flaws and all
+(a faint magenta fringe here, a tall head crowding its frame there);
+the pipeline that made it is documented in
+[docs/ai-art-pipeline.md](docs/ai-art-pipeline.md). The machine also
+runs live at <https://terramike.github.io/pfp-machine/>.*
+
 ## Five-minute quickstart
 
 1. Download or clone this repo and open `index.html` in a browser
@@ -17,9 +34,9 @@ offline. Fork it, host it anywhere static files live, make it yours.
    click **Load the built-in example** instead.
 3. Leave the settings as they are and hit **Generate**. Little
    preview pictures appear.
-4. Hit the **Download** button for your zip. Inside: the pictures,
-   a metadata file for each, plus the recipe and run manifest
-   (details below).
+4. Hit a **Download** button for each batch zip you want. Inside:
+   the pictures, a metadata file for each, plus the recipe and run
+   manifest (details below).
 
 That is the entire workflow. Now swap in your own art.
 
@@ -170,6 +187,8 @@ verification, and guardrails. Two operating modes:
 - **Headless twin** (full automation): `examples/headless/run.mjs` uses
   this repo's own `machine.js` for selections, metadata, and zips, with
   a small PIL compositor — output identical in shape to the page's.
+
+Making the layer art with an image model instead? Read [docs/ai-art-pipeline.md](docs/ai-art-pipeline.md) first — models can't emit transparency, and the chroma-key + placement lessons there are the difference between a stack that assembles and one that floats.
 
 ```bash
 node examples/headless/run.mjs <recipe.json> <layersDir> <outDir> <total> [seed] [offset]
